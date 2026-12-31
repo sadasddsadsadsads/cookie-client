@@ -5,6 +5,8 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.Items;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.Direction;
 
 import java.util.ArrayDeque;
@@ -12,7 +14,7 @@ import java.util.Deque;
 
 public class Extras {
     public static boolean smp = true, coords = true, fps, armor, keys, bright, sprint;
-    public static boolean droppedItems, compass, effects, cooldown, cps;
+    public static boolean droppedItems, compass, effects, cooldown, cps, totemStatus, targetDistance;
     public static boolean serverMarkers = true, chunkShapes = true;
     private static final Deque<Long> ATTACK_TIMES = new ArrayDeque<>();
 
@@ -43,6 +45,19 @@ public class Extras {
         if (cooldown) {
             panel(ctx, "Attack cooldown " + Math.round(c.player.getAttackCooldownProgress(0.0f) * 100) + "%",
                     right, y);
+            y += 16;
+        }
+        if (totemStatus) {
+            int count = countTotems(c);
+            panel(ctx, count == 0 ? "Totem warning: none carried" : "Totems carried: " + count, right, y);
+            y += 16;
+        }
+        if (targetDistance) {
+            String distance = c.crosshairTarget instanceof EntityHitResult hit
+                    ? String.format(java.util.Locale.ROOT, "%.1f blocks",
+                    c.player.distanceTo(hit.getEntity()))
+                    : "no entity targeted";
+            panel(ctx, "Vanilla target distance: " + distance, right, y);
             y += 16;
         }
         if (keys) {
@@ -89,6 +104,16 @@ public class Extras {
     private static void updateCps() {
         long cutoff = System.currentTimeMillis() - 1000;
         while (!ATTACK_TIMES.isEmpty() && ATTACK_TIMES.peekFirst() < cutoff) ATTACK_TIMES.removeFirst();
+    }
+
+    private static int countTotems(MinecraftClient client) {
+        int count = client.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING)
+                ? client.player.getOffHandStack().getCount() : 0;
+        for (int slot = 0; slot < 36; slot++) {
+            var stack = client.player.getInventory().getStack(slot);
+            if (stack.isOf(Items.TOTEM_OF_UNDYING)) count += stack.getCount();
+        }
+        return count;
     }
 
     private static String directionName(Direction direction) {

@@ -64,6 +64,8 @@ public class Keys {
             Extras.keys = enabled;
             Extras.cps = enabled;
         });
+        MODULES.put("Totem Status", () -> Extras.totemStatus ^= true);
+        MODULES.put("Vanilla Target Distance", () -> Extras.targetDistance ^= true);
         MODULES.put("Sword Coach", () -> PvpCoach.toggle("Sword Coach"));
         MODULES.put("Crystal Coach", () -> PvpCoach.toggle("Crystal Coach"));
         MODULES.put("Axe Coach", () -> PvpCoach.toggle("Axe Coach"));
@@ -111,6 +113,8 @@ public class Keys {
             case "Armor & Effects" -> Extras.armor && Extras.effects;
             case "Attack Cooldown" -> Extras.cooldown;
             case "Keystrokes + CPS" -> Extras.keys && Extras.cps;
+            case "Totem Status" -> Extras.totemStatus;
+            case "Vanilla Target Distance" -> Extras.targetDistance;
             case "Sword Coach", "Crystal Coach", "Axe Coach", "Mace Coach", "Bow Coach",
                     "Attack Timing", "Combat Loadout" -> PvpCoach.isOn(name);
             default -> false;

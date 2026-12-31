@@ -74,8 +74,12 @@ public class CookieButton extends ClickableWidget {
 
     @Override
     public void onClick(Click click, boolean doubled) {
-        if (click.button() == 1) SettingsMenu.openFor(getMessage().getString());
-        else action.accept(this);
+        if (click.button() == 1) {
+            if (Keys.MODULES.containsKey(getMessage().getString()))
+                SettingsMenu.openFor(getMessage().getString());
+        } else {
+            action.accept(this);
+        }
     }
 
     @Override

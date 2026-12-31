@@ -2,9 +2,12 @@ package cookie;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class CookieMenu extends Screen {
     private static final String[] CATEGORIES = {"Base finding", "Visuals", "PvP Coach", "Camera", "HUD", "Extras"};
@@ -29,6 +32,12 @@ public class CookieMenu extends Screen {
     private int listTop;
     private int rowSpacing;
     private int visibleItems;
+    private boolean searchMode;
+    private String searchQuery = "";
+    private TextFieldWidget searchField;
+    private CookieButton previousButton;
+    private CookieButton nextButton;
+    private final List<CookieButton> rows = new ArrayList<>();
     private List<Entry> entries = List.of();
     private List<Entry> visibleEntries = List.of();
 
@@ -40,6 +49,7 @@ public class CookieMenu extends Screen {
 
     @Override
     protected void init() {
+        rows.clear();
         panelWidth = Math.min(780, width - 24);
         panelHeight = Math.min(440, height - 24);
         panelX = (width - panelWidth) / 2;
@@ -57,41 +67,99 @@ public class CookieMenu extends Screen {
                     .selected(i == category).alignLeft().build());
         }
 
-        entries = entriesFor(category);
-        listTop = panelY + 111;
+        addDrawableChild(CookieButton.builder(Text.literal(searchMode ? "Close search" : "Search"),
+                        button -> {
+                            searchMode = !searchMode;
+                            page = 0;
+                            clearAndInit();
+                        })
+                .dimensions(panelX + panelWidth - 88, panelY + 16, 70, 24)
+                .selected(searchMode).build());
+
+        if (searchMode) {
+            searchField = addDrawableChild(new TextFieldWidget(textRenderer, contentX, panelY + 61,
+                    contentWidth, 22, Text.literal("Search modules")));
+            searchField.setMaxLength(64);
+            searchField.setPlaceholder(Text.literal("Search module names and descriptions"));
+            searchField.setText(searchQuery);
+            searchField.setChangedListener(value -> {
+                searchQuery = value;
+                page = 0;
+                updateEntries();
+                updateRows();
+            });
+        }
+
+        updateEntries();
+        listTop = panelY + (searchMode ? 116 : 111);
         int listBottom = panelY + panelHeight - 55;
         visibleItems = Math.max(1, Math.min(5, (listBottom - listTop) / 48));
         rowSpacing = Math.max(35, (listBottom - listTop) / visibleItems);
-        int pageCount = Math.max(1, (entries.size() + visibleItems - 1) / visibleItems);
-        page = Math.min(page, pageCount - 1);
-        int start = page * visibleItems;
-        visibleEntries = entries.subList(start, Math.min(entries.size(), start + visibleItems));
 
-        for (int i = 0; i < visibleEntries.size(); i++) {
-            Entry entry = visibleEntries.get(i);
+        for (int i = 0; i < visibleItems; i++) {
+            int row = i;
             int y = listTop + i * rowSpacing;
-            addDrawableChild(CookieButton.builder(Text.literal(entry.name()), button -> entry.action().run())
-                    .dimensions(contentX, y, contentWidth, 25).alignLeft().build());
+            rows.add(addDrawableChild(CookieButton.builder(Text.empty(), button -> activateRow(row))
+                    .dimensions(contentX, y, contentWidth, 25).alignLeft().build()));
         }
 
-        if (page > 0) {
-            addDrawableChild(CookieButton.builder(Text.literal("Previous"), button -> {
-                        page--;
-                        clearAndInit();
-                    }).dimensions(contentX, panelY + panelHeight - 43, 82, 22).build());
-        }
-        if (page + 1 < pageCount) {
-            addDrawableChild(CookieButton.builder(Text.literal("Next"), button -> {
-                        page++;
-                        clearAndInit();
-                    }).dimensions(panelX + panelWidth - 100, panelY + panelHeight - 43, 82, 22).build());
-        }
+        previousButton = addDrawableChild(CookieButton.builder(Text.literal("Previous"),
+                        button -> changePage(-1))
+                .dimensions(contentX, panelY + panelHeight - 43, 82, 22).build());
+        nextButton = addDrawableChild(CookieButton.builder(Text.literal("Next"),
+                        button -> changePage(1))
+                .dimensions(panelX + panelWidth - 100, panelY + panelHeight - 43, 82, 22).build());
+        updateRows();
     }
 
     private void selectCategory(int index) {
         category = index;
         page = 0;
+        searchMode = false;
         clearAndInit();
+    }
+
+    private void updateEntries() {
+        if (!searchMode) {
+            entries = entriesFor(category);
+            return;
+        }
+        String query = searchQuery.trim().toLowerCase(Locale.ROOT);
+        entries = java.util.stream.IntStream.range(0, 5)
+                .mapToObj(this::entriesFor)
+                .flatMap(List::stream)
+                .filter(entry -> query.isEmpty()
+                        || entry.name().toLowerCase(Locale.ROOT).contains(query)
+                        || entry.description().toLowerCase(Locale.ROOT).contains(query))
+                .toList();
+    }
+
+    private void updateRows() {
+        if (visibleItems == 0) return;
+        int pageCount = Math.max(1, (entries.size() + visibleItems - 1) / visibleItems);
+        page = Math.min(page, pageCount - 1);
+        int first = page * visibleItems;
+        visibleEntries = entries.subList(first, Math.min(entries.size(), first + visibleItems));
+        for (int i = 0; i < rows.size(); i++) {
+            CookieButton row = rows.get(i);
+            if (i >= visibleEntries.size()) {
+                row.visible = false;
+            } else {
+                row.visible = true;
+                row.setMessage(Text.literal(visibleEntries.get(i).name()));
+            }
+        }
+        previousButton.visible = page > 0;
+        nextButton.visible = page + 1 < pageCount;
+    }
+
+    private void activateRow(int row) {
+        if (row < visibleEntries.size()) visibleEntries.get(row).action().run();
+    }
+
+    private void changePage(int direction) {
+        page += direction;
+        updateRows();
     }
 
     private List<Entry> entriesFor(int index) {
@@ -130,7 +198,9 @@ public class CookieMenu extends Screen {
                     module("Mace Coach", "Show fall distance for practice timing."),
                     module("Bow Coach", "Show bow draw state and held item."),
                     module("Attack Timing", "Show attack cooldown percentage."),
-                    module("Combat Loadout", "Summarize armor and active effects.")
+                    module("Combat Loadout", "Summarize armor and active effects."),
+                    module("Totem Status", "Warn when you carry no totem; never swaps items."),
+                    module("Vanilla Target Distance", "Show distance to your current target without changing reach.")
             );
             case 3 -> List.of(
                     module("Free Look", "Look around without turning your movement."),
@@ -181,13 +251,19 @@ public class CookieMenu extends Screen {
         context.drawTextWithShadow(textRenderer, "CATEGORIES", panelX + 18, panelY + 67, CookieUi.MUTED);
         int active = (int) entries.stream().filter(entry -> Keys.MODULES.containsKey(entry.name())
                 && Keys.isOn(entry.name())).count();
-        context.drawTextWithShadow(textRenderer, CATEGORIES[category].toUpperCase(),
-                contentX, panelY + 67, CookieUi.GOLD);
-        String activeLabel = active + " ACTIVE";
-        context.drawTextWithShadow(textRenderer, activeLabel,
-                panelX + panelWidth - 18 - textRenderer.getWidth(activeLabel), panelY + 67, CookieUi.MINT);
-        String hint = textRenderer.trimToWidth(CATEGORY_HINTS[category], contentWidth);
-        context.drawTextWithShadow(textRenderer, hint, contentX, panelY + 84, CookieUi.MUTED);
+        if (searchMode) {
+            context.drawTextWithShadow(textRenderer, "SEARCH ALL MODULES", contentX, panelY + 87, CookieUi.GOLD);
+            context.drawTextWithShadow(textRenderer,
+                    entries.size() + " matching modules", contentX, panelY + 100, CookieUi.MUTED);
+        } else {
+            context.drawTextWithShadow(textRenderer, CATEGORIES[category].toUpperCase(),
+                    contentX, panelY + 67, CookieUi.GOLD);
+            String activeLabel = active + " ACTIVE";
+            context.drawTextWithShadow(textRenderer, activeLabel,
+                    panelX + panelWidth - 18 - textRenderer.getWidth(activeLabel), panelY + 67, CookieUi.MINT);
+            String hint = textRenderer.trimToWidth(CATEGORY_HINTS[category], contentWidth);
+            context.drawTextWithShadow(textRenderer, hint, contentX, panelY + 84, CookieUi.MUTED);
+        }
 
         for (int i = 0; i < visibleEntries.size(); i++) {
             Entry entry = visibleEntries.get(i);
@@ -195,6 +271,9 @@ public class CookieMenu extends Screen {
             String description = textRenderer.trimToWidth(entry.description(), contentWidth - 4);
             context.drawTextWithShadow(textRenderer, description, contentX + 2, descriptionY, CookieUi.MUTED);
         }
+        if (searchMode && entries.isEmpty())
+            context.drawTextWithShadow(textRenderer, "No matches. Try another crumb.",
+                    contentX, listTop + 8, CookieUi.MUTED);
 
         int pageCount = Math.max(1, (entries.size() + visibleItems - 1) / visibleItems);
         String pageText = (page + 1) + " / " + pageCount;
