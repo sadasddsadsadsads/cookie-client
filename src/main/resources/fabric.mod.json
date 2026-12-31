@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "cookieclient",
+  "version": "1.0.0",
+  "name": "Cookie Client",
+  "environment": "client",
+  "mixins": ["cookieclient.mixins.json"],
+  "entrypoints": { "client": ["cookie.CookieClient"] },
+  "depends": { "minecraft": "1.21.11", "fabric-api": "*" }
+}

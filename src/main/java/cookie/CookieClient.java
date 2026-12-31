@@ -1,0 +1,128 @@
+package cookie;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.WorldChunk;
+import org.lwjgl.glfw.GLFW;
+import java.util.*;
+
+public class CookieClient implements ClientModInitializer {
+    public static boolean esp, sus, prime, redstone;
+    public static int warningTicks;
+    record Hit(ChunkPos pos, String type) {}
+    private static volatile List<Hit> hits = List.of();
+    private int ticks;
+
+    // Only your own world, and never once it is opened to LAN
+    static boolean allowed(MinecraftClient c) {
+        IntegratedServer s = c.getServer();
+        return c.world != null && c.player != null && s != null && !s.isRemote();
+    }
+
+    @Override
+    public void onInitializeClient() {
+        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback.EVENT.register(
+                (type, renderer, helper, context) -> {
+                    if (renderer instanceof net.minecraft.client.render.entity.PlayerEntityRenderer player)
+                        helper.register(new CookieHats((net.minecraft.client.render.entity.feature.FeatureRendererContext) player));
+                });
+
+        KeyBinding open = KeyBindingHelper.registerKeyBinding(new KeyBinding("Cookie Menu",
+                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
+                KeyBinding.Category.create(Identifier.of("cookieclient", "main"))));
+
+        ClientTickEvents.END_CLIENT_TICK.register(c -> {
+            Keys.tick(c);
+            Cam.tick(c);
+            Extras.tick(c);
+            Moves.tick(c);
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(c -> {
+            while (open.wasPressed()) if (allowed(c)) c.setScreen(new CookieMenu());
+            if (warningTicks > 0) warningTicks--;
+            if (!allowed(c)) { hits = List.of(); return; }
+            if (CustomizeMenu.trail && c.player.age % 4 == 0)
+                c.world.addParticleClient(ParticleTypes.WAX_ON, c.player.getX(), c.player.getY() + 0.2, c.player.getZ(), 0, 0, 0);
+            if (++ticks % 20 != 0) return;
+            scan(c);
+            int y = c.player.getBlockY();
+            for (Hit h : hits)
+                for (int i = 0; i < 12; i++)
+                    c.world.addParticleClient(h.type.equals("Redstone") ? ParticleTypes.FLAME : ParticleTypes.END_ROD,
+                            h.pos.getStartX() + 8, y + i, h.pos.getStartZ() + 8, 0, 0, 0);
+        });
+
+        HudElementRegistry.addLast(Identifier.of("cookieclient", "hud"), (ctx, tick) -> {
+            MinecraftClient c = MinecraftClient.getInstance();
+            if (!allowed(c)) return;
+            var font = c.textRenderer;
+            ctx.drawTextWithShadow(font, "Anti-cheat: OFF (your own world)", 6, ctx.getScaledWindowHeight() - 12, 0xFF9BE07A);
+            Extras.draw(ctx);
+            int row = 6;
+            for (Hit h : hits.stream().limit(8).toList()) {
+                ctx.drawTextWithShadow(font, h.type + " @ " + (h.pos.getStartX() + 8) + ", " + (h.pos.getStartZ() + 8), 6, row, 0xFFFFD27F);
+                row += 10;
+            }
+            if (warningTicks > 0)
+                ctx.drawCenteredTextWithShadow(font, "[Cookie Guard] Suspicious crumbs detected! (pretend)",
+                        ctx.getScaledWindowWidth() / 2, 30, 0xFFFF6B4A);
+        });
+    }
+
+    private void scan(MinecraftClient c) {
+        IntegratedServer server = c.getServer();
+        var key = c.world.getRegistryKey();
+        ChunkPos center = c.player.getChunkPos();
+        List<UUID> stands = new ArrayList<>();
+        for (Entity e : c.world.getEntities())
+            if (e instanceof ArmorStandEntity) stands.add(e.getUuid());
+
+        server.execute(() -> {
+            ServerWorld world = server.getWorld(key);
+            if (world == null) return;
+            for (UUID id : stands) {
+                Entity e = world.getEntity(id);
+                if (e != null) e.setGlowing(esp); // pretend players
+            }
+            List<Hit> found = new ArrayList<>();
+            for (int x = -Config.radius; x <= Config.radius; x++)
+                for (int z = -Config.radius; z <= Config.radius; z++) {
+                    WorldChunk chunk = world.getChunkManager().getWorldChunk(center.x + x, center.z + z);
+                    if (chunk == null) continue;
+                    int stuff = chunk.getBlockEntities().size();
+                    if (redstone && hasRedstone(chunk)) found.add(new Hit(chunk.getPos(), "Redstone"));
+                    else if (prime && stuff >= Config.primeAt) found.add(new Hit(chunk.getPos(), "Prime Sus"));
+                    else if (sus && stuff >= Config.susAt) found.add(new Hit(chunk.getPos(), "Sus"));
+                }
+            found.sort(Comparator.comparingInt(h -> Math.abs(h.pos.x - center.x) + Math.abs(h.pos.z - center.z)));
+            hits = found;
+        });
+    }
+
+    private static boolean hasRedstone(WorldChunk chunk) {
+        for (ChunkSection s : chunk.getSectionArray())
+            if (s.hasAny(CookieClient::isRedstone)) return true;
+        return false;
+    }
+
+    private static boolean isRedstone(BlockState s) {
+        return s.isOf(Blocks.REDSTONE_WIRE) || s.isOf(Blocks.REPEATER) || s.isOf(Blocks.COMPARATOR)
+                || s.isOf(Blocks.PISTON) || s.isOf(Blocks.STICKY_PISTON) || s.isOf(Blocks.OBSERVER);
+    }
+}
