@@ -10,6 +10,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.state.CameraRenderState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
@@ -96,7 +97,7 @@ public class CookieClient implements ClientModInitializer {
                         ctx.getScaledWindowWidth() / 2, 30, 0xFFFF6B4A);
         });
 
-        WorldRenderEvents.END_MAIN.register(context -> {
+        WorldRenderEvents.BEFORE_ENTITIES.register(context -> {
             MinecraftClient c = MinecraftClient.getInstance();
             if (!allowed(c)) return;
 
@@ -108,7 +109,7 @@ public class CookieClient implements ClientModInitializer {
                 int x = hit.pos.getStartX() + 8;
                 int z = hit.pos.getStartZ() + 8;
                 int y = c.world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
-                Vec3d position = new Vec3d(x + 0.5, y + 1.5, z + 0.5);
+                Vec3d position = new Vec3d(x + 0.5, y + (hit.type.equals("Sus") ? 2.2 : 1.5), z + 0.5);
                 Vec3d relative = position.subtract(camera.pos);
                 Text label = markerLabel(hit);
 
@@ -117,6 +118,10 @@ public class CookieClient implements ClientModInitializer {
                 context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, false, 15728880,
                         camera.pos.squaredDistanceTo(position), camera);
                 matrices.pop();
+
+                if (hit.type.equals("Sus"))
+                    renderCookieMarker(context, camera,
+                            new Vec3d(x + 0.5, y + 0.8, z + 0.5));
             }
             if (BlockEsp.isEnabled()) {
                 for (BlockEsp.Marker marker : BlockEsp.markers()) {
@@ -134,6 +139,28 @@ public class CookieClient implements ClientModInitializer {
                 }
             }
         });
+    }
+
+    private static void renderCookieMarker(net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+                                           CameraRenderState camera, Vec3d center) {
+        String[] shape = {" ### ", "#####", "#####", "#####", " ### "};
+        var matrices = context.matrices();
+        for (int row = 0; row < shape.length; row++)
+            for (int column = 0; column < shape[row].length(); column++) {
+                if (shape[row].charAt(column) != '#') continue;
+
+                boolean chip = (row == 1 && column == 1) || (row == 2 && column == 3)
+                        || (row == 3 && column == 2);
+                Vec3d pixel = new Vec3d(center.x + (column - 2) * 0.48 - camera.pos.x,
+                        center.y - camera.pos.y, center.z + (row - 2) * 0.48 - camera.pos.z);
+                matrices.push();
+                matrices.translate(pixel.x, pixel.y, pixel.z);
+                matrices.scale(0.42f, 0.12f, 0.42f);
+                context.commandQueue().submitBlock(matrices,
+                        (chip ? Blocks.BLACK_CONCRETE : Blocks.BROWN_CONCRETE).getDefaultState(),
+                        15728880, OverlayTexture.DEFAULT_UV, 0);
+                matrices.pop();
+            }
     }
 
     private void scan(MinecraftClient c) {
