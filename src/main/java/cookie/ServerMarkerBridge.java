@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ServerMarkerBridge {
-    private static final int PROTOCOL_VERSION = 1;
+    private static final int PROTOCOL_VERSION = 2;
     private static final int MAX_TARGETS = 8;
     private static final int MAX_MARKERS = 64;
     private static volatile List<RemoteMarker> markers = List.of();
@@ -134,7 +134,7 @@ public final class ServerMarkerBridge {
             List<RemoteMarker> markers = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 int type = buf.readUnsignedByte();
-                if (type > 3) throw new DecoderException("Unknown marker type");
+                if (type > 4) throw new DecoderException("Unknown marker type");
                 markers.add(new RemoteMarker(type, buf.readInt(), buf.readInt(), buf.readInt(),
                         buf.readUnsignedByte(), buf.readString(128)));
             }

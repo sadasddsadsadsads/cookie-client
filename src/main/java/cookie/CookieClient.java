@@ -130,12 +130,16 @@ public class CookieClient implements ClientModInitializer {
                     Text label = markerLabel(hit);
                     matrices.push();
                     matrices.translate(relative.x, relative.y, relative.z);
-                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, false, 15728880,
+                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, true, 15728880,
                             camera.pos.squaredDistanceTo(position), camera);
                     matrices.pop();
 
-                    if (hit.type.equals("Sus"))
-                        renderCookieMarker(context, camera, new Vec3d(x + 0.5, y + 0.8, z + 0.5));
+                    Vec3d markerCenter = new Vec3d(x + 0.5, y + 0.8, z + 0.5);
+                    switch (hit.type) {
+                        case "Sus" -> renderCookieMarker(context, camera, markerCenter);
+                        case "Prime Sus" -> renderSquareMarker(context, camera, markerCenter);
+                        case "Redstone" -> renderBlueChunkMarker(context, camera, markerCenter);
+                    }
                 }
                 if (BlockEsp.isEnabled()) {
                     for (BlockEsp.Marker marker : BlockEsp.markers()) {
@@ -163,8 +167,12 @@ public class CookieClient implements ClientModInitializer {
                             15728880, camera.pos.squaredDistanceTo(position), camera);
                     matrices.pop();
 
-                    if (marker.type() == 0)
-                        renderCookieMarker(context, camera, new Vec3d(marker.x() + 0.5, marker.y(), marker.z() + 0.5));
+                    Vec3d markerCenter = new Vec3d(marker.x() + 0.5, marker.y(), marker.z() + 0.5);
+                    switch (marker.type()) {
+                        case 0 -> renderCookieMarker(context, camera, markerCenter);
+                        case 2 -> renderBlueChunkMarker(context, camera, markerCenter);
+                        case 4 -> renderSquareMarker(context, camera, markerCenter);
+                    }
                 }
             }
         });
@@ -173,23 +181,50 @@ public class CookieClient implements ClientModInitializer {
     private static void renderCookieMarker(net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
                                            CameraRenderState camera, Vec3d center) {
         String[] shape = {" ### ", "#####", "#####", "#####", " ### "};
-        var matrices = context.matrices();
         for (int row = 0; row < shape.length; row++)
             for (int column = 0; column < shape[row].length(); column++) {
                 if (shape[row].charAt(column) != '#') continue;
 
                 boolean chip = (row == 1 && column == 1) || (row == 2 && column == 3)
                         || (row == 3 && column == 2);
-                Vec3d pixel = new Vec3d(center.x + (column - 2) * 0.48 - camera.pos.x,
-                        center.y - camera.pos.y, center.z + (row - 2) * 0.48 - camera.pos.z);
-                matrices.push();
-                matrices.translate(pixel.x, pixel.y, pixel.z);
-                matrices.scale(0.42f, 0.12f, 0.42f);
-                context.commandQueue().submitBlock(matrices,
-                        (chip ? Blocks.BLACK_CONCRETE : Blocks.BROWN_CONCRETE).getDefaultState(),
-                        15728880, OverlayTexture.DEFAULT_UV, 0);
-                matrices.pop();
+                submitMarkerBlock(context, camera, center, (column - 2) * 0.76, (row - 2) * 0.76,
+                        0.70f, 0.18f,
+                        (chip ? Blocks.BLACK_CONCRETE : Blocks.RED_CONCRETE).getDefaultState());
             }
+    }
+
+    private static void renderSquareMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+                submitMarkerBlock(context, camera, center, x * 0.82, z * 0.82,
+                        0.78f, 0.24f, Blocks.LIME_CONCRETE.getDefaultState());
+    }
+
+    private static void renderBlueChunkMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++) {
+                float height = Math.abs(x) + Math.abs(z) == 0 ? 0.8f
+                        : Math.abs(x) <= 1 && Math.abs(z) <= 1 ? 0.48f : 0.22f;
+                submitMarkerBlock(context, camera, center, x * 0.74, z * 0.74,
+                        0.68f, height, Blocks.BLUE_CONCRETE.getDefaultState());
+            }
+    }
+
+    private static void submitMarkerBlock(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center, double offsetX, double offsetZ,
+            float size, float height, BlockState state) {
+        var matrices = context.matrices();
+        matrices.push();
+        matrices.translate(center.x + offsetX - size / 2 - camera.pos.x,
+                center.y - camera.pos.y, center.z + offsetZ - size / 2 - camera.pos.z);
+        matrices.scale(size, height, size);
+        context.commandQueue().submitBlock(matrices, state, 15728880, OverlayTexture.DEFAULT_UV, 0);
+        matrices.pop();
     }
 
     private void scan(MinecraftClient c) {
@@ -250,6 +285,7 @@ public class CookieClient implements ClientModInitializer {
             case 1 -> "Storage";
             case 2 -> "Redstone";
             case 3 -> marker.blockId();
+            case 4 -> "Prime " + marker.score() + "%";
             default -> "Marker";
         };
     }
@@ -260,6 +296,7 @@ public class CookieClient implements ClientModInitializer {
             case 1 -> "[Cookie Client] Underground storage detected.";
             case 2 -> "[Cookie Client] Underground redstone detected.";
             case 3 -> "[Cookie Client] " + marker.blockId() + " detected underground.";
+            case 4 -> "[Cookie Client] Prime chunk detected! Score " + marker.score() + "% (server).";
             default -> "[Cookie Client] Underground marker.";
         };
         return Text.literal(message).styled(style ->
@@ -271,6 +308,7 @@ public class CookieClient implements ClientModInitializer {
             case 1 -> 0xFFFFD27F;
             case 2 -> 0xFF55AAFF;
             case 3 -> 0xFF55DDFF;
+            case 4 -> 0xFF55FF55;
             default -> 0xFFFF5555;
         };
     }

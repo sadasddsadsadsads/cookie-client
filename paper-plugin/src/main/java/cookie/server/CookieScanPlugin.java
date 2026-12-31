@@ -31,7 +31,7 @@ import java.util.logging.Level;
 public final class CookieScanPlugin extends JavaPlugin implements PluginMessageListener, Listener {
     private static final String TARGETS_CHANNEL = "cookieclient:targets";
     private static final String MARKERS_CHANNEL = "cookieclient:markers";
-    private static final int PROTOCOL_VERSION = 1;
+    private static final int PROTOCOL_VERSION = 2;
     private static final int MAX_TARGETS = 8;
     private static final int MAX_STRING_BYTES = 128;
     private static final Set<Material> REDSTONE = Set.of(
@@ -45,6 +45,7 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
     private int scanDepth;
     private int markerLimit;
     private int susBlockEntityThreshold;
+    private int primeBlockEntityThreshold;
 
     @Override
     public void onEnable() {
@@ -55,6 +56,8 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
         markerLimit = Math.max(8, Math.min(64, getConfig().getInt("max-markers-per-player", 64)));
         susBlockEntityThreshold = Math.max(1,
                 Math.min(64, getConfig().getInt("sus-min-block-entities", 1)));
+        primeBlockEntityThreshold = Math.max(susBlockEntityThreshold,
+                Math.min(128, getConfig().getInt("prime-min-block-entities", 20)));
 
         getServer().getMessenger().registerIncomingPluginChannel(this, TARGETS_CHANNEL, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, MARKERS_CHANNEL);
@@ -183,14 +186,17 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
         int markerY = world.getHighestBlockYAt(centerX, centerZ) + 1;
         boolean hasUndergroundEvidence = undergroundBlockEntities >= susBlockEntityThreshold
                 || hasRedstone || !chunkCustomMarkers.isEmpty();
-        if (hasUndergroundEvidence && markers.size() < markerLimit) {
+        if (hasRedstone && markers.size() < markerLimit) {
+            markers.add(new Marker(MarkerType.REDSTONE, centerX, markerY, centerZ, 0, ""));
+        } else if (undergroundBlockEntities >= primeBlockEntityThreshold && markers.size() < markerLimit) {
+            markers.add(new Marker(MarkerType.PRIME, centerX, markerY, centerZ,
+                    Math.min(100, undergroundBlockEntities * 4), ""));
+        } else if (hasUndergroundEvidence && markers.size() < markerLimit) {
             markers.add(new Marker(MarkerType.SUS, centerX, markerY, centerZ,
                     Math.min(100, Math.max(4, undergroundBlockEntities * 4)), ""));
         }
         if (hasStorage && markers.size() < markerLimit)
             markers.add(new Marker(MarkerType.STORAGE, centerX, markerY, centerZ, 0, ""));
-        if (hasRedstone && markers.size() < markerLimit)
-            markers.add(new Marker(MarkerType.REDSTONE, centerX, markerY, centerZ, 0, ""));
         for (Marker marker : chunkCustomMarkers) {
             if (markers.size() >= markerLimit) break;
             markers.add(marker);
@@ -260,7 +266,7 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
     }
 
     private enum MarkerType {
-        SUS(0), STORAGE(1), REDSTONE(2), CUSTOM(3);
+        SUS(0), STORAGE(1), REDSTONE(2), CUSTOM(3), PRIME(4);
 
         private final int id;
 
