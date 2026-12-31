@@ -54,7 +54,7 @@ public class CookieClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(c -> {
-            while (open.wasPressed()) if (allowed(c)) c.setScreen(new CookieMenu());
+            while (open.wasPressed()) c.setScreen(new CookieMenu());
             if (warningTicks > 0) warningTicks--;
             if (!allowed(c)) { hits = List.of(); return; }
             if (CustomizeMenu.trail && c.player.age % 4 == 0)
