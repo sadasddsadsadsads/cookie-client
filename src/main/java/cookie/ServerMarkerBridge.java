@@ -61,6 +61,10 @@ public final class ServerMarkerBridge {
         return connected;
     }
 
+    public static boolean hasServerChannel() {
+        return ClientPlayNetworking.canSend(TargetsPayload.ID);
+    }
+
     private static void clear() {
         markers = List.of();
         connected = false;

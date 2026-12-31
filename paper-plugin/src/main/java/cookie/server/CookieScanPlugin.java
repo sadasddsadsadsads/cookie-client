@@ -44,6 +44,7 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
     private int scanInterval;
     private int scanDepth;
     private int markerLimit;
+    private int susBlockEntityThreshold;
 
     @Override
     public void onEnable() {
@@ -52,6 +53,8 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
         scanInterval = Math.max(20, getConfig().getInt("scan-interval-ticks", 60));
         scanDepth = Math.max(16, Math.min(384, getConfig().getInt("scan-depth-below-surface", 128)));
         markerLimit = Math.max(8, Math.min(64, getConfig().getInt("max-markers-per-player", 64)));
+        susBlockEntityThreshold = Math.max(1,
+                Math.min(64, getConfig().getInt("sus-min-block-entities", 1)));
 
         getServer().getMessenger().registerIncomingPluginChannel(this, TARGETS_CHANNEL, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, MARKERS_CHANNEL);
@@ -178,9 +181,11 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
         int centerX = chunkX * 16 + 8;
         int centerZ = chunkZ * 16 + 8;
         int markerY = world.getHighestBlockYAt(centerX, centerZ) + 1;
-        if (undergroundBlockEntities >= 6 && markers.size() < markerLimit) {
+        boolean hasUndergroundEvidence = undergroundBlockEntities >= susBlockEntityThreshold
+                || hasRedstone || !chunkCustomMarkers.isEmpty();
+        if (hasUndergroundEvidence && markers.size() < markerLimit) {
             markers.add(new Marker(MarkerType.SUS, centerX, markerY, centerZ,
-                    Math.min(100, undergroundBlockEntities * 4), ""));
+                    Math.min(100, Math.max(4, undergroundBlockEntities * 4)), ""));
         }
         if (hasStorage && markers.size() < markerLimit)
             markers.add(new Marker(MarkerType.STORAGE, centerX, markerY, centerZ, 0, ""));

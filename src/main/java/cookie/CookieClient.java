@@ -84,9 +84,11 @@ public class CookieClient implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.of("cookieclient", "hud"), (ctx, tick) -> {
             MinecraftClient c = MinecraftClient.getInstance();
             boolean localWorld = allowed(c);
-            if (!localWorld && !ServerMarkerBridge.isConnected()) return;
             var font = c.textRenderer;
-            String status = localWorld ? "Local world scan" : "Cookie server markers connected";
+            String status = localWorld ? "Local world scan"
+                    : ServerMarkerBridge.isConnected() ? "Cookie server markers connected"
+                    : ServerMarkerBridge.hasServerChannel() ? "Cookie server plugin found; waiting for scan"
+                    : "Cookie server plugin not detected";
             ctx.drawTextWithShadow(font, status, 6, ctx.getScaledWindowHeight() - 12, 0xFF9BE07A);
             Extras.draw(ctx);
             int row = 6;
@@ -97,7 +99,7 @@ public class CookieClient implements ClientModInitializer {
                             + ", " + (h.pos.getStartZ() + 8), 6, row, markerColor(h.type));
                     row += 10;
                 }
-            } else {
+            } else if (ServerMarkerBridge.isConnected()) {
                 for (ServerMarkerBridge.RemoteMarker marker : ServerMarkerBridge.markers().stream().limit(8).toList()) {
                     ctx.drawTextWithShadow(font, remoteMarkerName(marker) + " @ " + marker.x() + ", " + marker.z(),
                             6, row, remoteMarkerColor(marker.type()));
@@ -157,7 +159,7 @@ public class CookieClient implements ClientModInitializer {
                     Text label = remoteMarkerLabel(marker);
                     matrices.push();
                     matrices.translate(relative.x, relative.y, relative.z);
-                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, marker.type() == 3,
+                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, true,
                             15728880, camera.pos.squaredDistanceTo(position), camera);
                     matrices.pop();
 
