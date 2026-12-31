@@ -13,6 +13,11 @@ public class BlockEspMenu extends Screen {
     private final Screen back;
     private TextFieldWidget blockId;
     private String status = "";
+    private int panelX;
+    private int panelY;
+    private int panelWidth;
+    private int panelHeight;
+    private boolean compact;
 
     public BlockEspMenu(Screen back) {
         super(Text.literal("Block ESP targets"));
@@ -21,42 +26,65 @@ public class BlockEspMenu extends Screen {
 
     @Override
     protected void init() {
-        int center = width / 2;
-        blockId = addDrawableChild(new TextFieldWidget(textRenderer, center - 140, height / 2 - 65,
-                280, 20, Text.literal("Block ID")));
+        panelWidth = Math.min(560, width - 24);
+        panelHeight = Math.min(410, height - 24);
+        panelX = (width - panelWidth) / 2;
+        panelY = (height - panelHeight) / 2;
+        compact = panelHeight < 300;
+        int innerX = panelX + 20;
+        int innerWidth = panelWidth - 40;
+
+        blockId = addDrawableChild(new TextFieldWidget(textRenderer, innerX, panelY + (compact ? 73 : 75),
+                innerWidth, 22, Text.literal("Block ID")));
         blockId.setMaxLength(128);
         blockId.setPlaceholder(Text.literal("minecraft:diamond_ore"));
 
-        addDrawableChild(CookieButton.builder(Text.literal("Add block"), button -> addBlock())
-                .dimensions(center - 140, height / 2 - 38, 135, 20).build());
-        addDrawableChild(CookieButton.builder(Text.literal("Remove block"), button -> removeBlock())
-                .dimensions(center + 5, height / 2 - 38, 135, 20).build());
+        int halfWidth = (innerWidth - 8) / 2;
+        addDrawableChild(CookieButton.builder(Text.literal("Add target"), button -> addBlock())
+                .dimensions(innerX, panelY + (compact ? 100 : 106), halfWidth, 23).build());
+        addDrawableChild(CookieButton.builder(Text.literal("Remove target"), button -> removeBlock())
+                .dimensions(innerX + halfWidth + 8, panelY + (compact ? 100 : 106), halfWidth, 23).build());
         addDrawableChild(CookieButton.builder(Text.literal("Browse all blocks"), button ->
                         client.setScreen(new BlockCatalogMenu(this)))
-                .dimensions(center - 90, height / 2 - 11, 180, 20).build());
+                .dimensions(innerX, panelY + (compact ? 127 : 135), innerWidth, 23).build());
         addDrawableChild(CookieButton.builder(Text.literal("Back"), button -> client.setScreen(back))
-                .dimensions(center - 70, height - 35, 140, 20).build());
+                .dimensions(panelX + panelWidth / 2 - 70, panelY + panelHeight - 34, 140, 22).build());
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        context.drawCenteredTextWithShadow(textRenderer, "Block ESP — custom block IDs",
-                width / 2, height / 2 - 95, 0xFFFFE9C4);
-        context.drawCenteredTextWithShadow(textRenderer, "Targets are marked through walls in local single-player only.",
-                width / 2, height / 2 - 82, 0xFF9BE07A);
-        context.drawCenteredTextWithShadow(textRenderer, status, width / 2, height / 2 + 12, 0xFFFFD27F);
+        CookieUi.drawBackdrop(context, width, height);
+        CookieUi.drawPanel(context, panelX, panelY, panelWidth, panelHeight);
+        CookieUi.drawCookie(context, panelX + 18, panelY + 17, 20);
+        context.drawTextWithShadow(textRenderer, "Block ESP", panelX + 50, panelY + 17, CookieUi.TEXT);
+        context.drawTextWithShadow(textRenderer, "Choose which blocks to mark in your world.",
+                panelX + 50, panelY + 34, CookieUi.MUTED);
+        context.fill(panelX + 16, panelY + 60, panelX + panelWidth - 16, panelY + 61, 0xFF49301F);
+        context.drawTextWithShadow(textRenderer, "ADD BY BLOCK ID", panelX + 20, panelY + 63, CookieUi.GOLD);
+        context.drawTextWithShadow(textRenderer, "Up to 8 targets", panelX + panelWidth - 110,
+                panelY + 63, CookieUi.MUTED);
+        int statusY = panelY + (compact ? 153 : 166);
+        context.drawTextWithShadow(textRenderer, status,
+                panelX + 20, statusY, status.startsWith("Added") ? CookieUi.MINT : CookieUi.GOLD);
 
-        int y = height / 2 + 36;
         var targets = BlockEsp.targets().stream().sorted(Comparator.comparing(Identifier::toString)).toList();
+        String selected = "SELECTED BLOCKS  " + targets.size() + " / 8";
+        context.drawTextWithShadow(textRenderer, selected, panelX + 20,
+                panelY + (compact ? 170 : 190), CookieUi.GOLD);
+        if (compact) {
+            super.render(context, mouseX, mouseY, delta);
+            return;
+        }
+        int y = panelY + 211;
         if (targets.isEmpty()) {
-            context.drawCenteredTextWithShadow(textRenderer, "No block targets added.",
-                    width / 2, y, 0xFFFFE9C4);
+            context.drawTextWithShadow(textRenderer, "No targets yet. Browse the registry to get started.",
+                    panelX + 20, y, CookieUi.MUTED);
         } else {
-            context.drawCenteredTextWithShadow(textRenderer, "Targets:", width / 2, y, 0xFFFFE9C4);
-            y += 14;
             for (Identifier target : targets) {
-                context.drawCenteredTextWithShadow(textRenderer, target.toString(), width / 2, y, 0xFFFFE9C4);
-                y += 12;
+                CookieButton.round(context, panelX + 20, y - 2, panelX + panelWidth - 20, y + 14,
+                        5, 0xFF302117);
+                context.drawTextWithShadow(textRenderer, target.toString(), panelX + 28, y + 2, CookieUi.TEXT);
+                y += 19;
             }
         }
         super.render(context, mouseX, mouseY, delta);

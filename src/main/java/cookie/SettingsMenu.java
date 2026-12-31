@@ -12,6 +12,10 @@ public class SettingsMenu extends Screen {
     private final String name;
     private boolean waiting;
     private final List<Option> options;
+    private int panelX;
+    private int panelY;
+    private int panelWidth;
+    private int panelHeight;
 
     private SettingsMenu(Screen back, String name, List<Option> options) {
         super(Text.literal(name));
@@ -61,22 +65,29 @@ public class SettingsMenu extends Screen {
 
     @Override
     protected void init() {
-        int y = height / 2 - 40;
+        panelWidth = Math.min(440, width - 24);
+        panelHeight = Math.min(height - 24, Math.max(220, 150 + options.size() * 34));
+        panelX = (width - panelWidth) / 2;
+        panelY = (height - panelHeight) / 2;
+        boolean compact = panelHeight < 260;
+        int buttonWidth = panelWidth - 40;
+        int buttonHeight = compact ? 20 : 25;
+        int rowSpacing = compact ? 22 : 32;
+        int y = panelY + (compact ? 66 : 75);
         for (Option option : options) {
             addDrawableChild(CookieButton.builder(Text.literal(option.label().get()), b -> {
                 option.change().run();
                 b.setMessage(Text.literal(option.label().get()));
-            }).dimensions(width / 2 - 90, y, 180, 20).build());
-            y += 25;
+            }).dimensions(panelX + 20, y, buttonWidth, buttonHeight).build());
+            y += rowSpacing;
         }
         String key = waiting ? "Press a key (Esc = none)" : "Key: " + Keys.keyName(name);
         addDrawableChild(CookieButton.builder(Text.literal(key), b -> {
             waiting = true;
             clearAndInit();
-        }).dimensions(width / 2 - 90, y, 180, 20).build());
-        y += 25;
+        }).dimensions(panelX + 20, y, buttonWidth, buttonHeight).build());
         addDrawableChild(CookieButton.builder(Text.literal("Back"), b -> client.setScreen(back))
-                .dimensions(width / 2 - 90, y, 180, 20).build());
+                .dimensions(panelX + 20, panelY + panelHeight - 35, buttonWidth, 23).build());
     }
 
     @Override
@@ -91,7 +102,18 @@ public class SettingsMenu extends Screen {
 
     @Override
     public void render(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.drawCenteredTextWithShadow(textRenderer, name + " settings", width / 2, height / 2 - 60, 0xFFFFE9C4);
+        CookieUi.drawBackdrop(ctx, width, height);
+        CookieUi.drawPanel(ctx, panelX, panelY, panelWidth, panelHeight);
+        CookieUi.drawCookie(ctx, panelX + 18, panelY + 17, 20);
+        ctx.drawTextWithShadow(textRenderer, name, panelX + 50, panelY + 17, CookieUi.TEXT);
+        ctx.drawTextWithShadow(textRenderer, "Settings and key binding", panelX + 50, panelY + 34,
+                CookieUi.MUTED);
+        ctx.fill(panelX + 16, panelY + 60, panelX + panelWidth - 16, panelY + 61, 0xFF49301F);
+        ctx.drawTextWithShadow(textRenderer, waiting ? "PRESS A KEY" : "OPTIONS",
+                panelX + 20, panelY + 63, CookieUi.GOLD);
+        if (options.isEmpty())
+            ctx.drawCenteredTextWithShadow(textRenderer, "No extra options for this module.",
+                    width / 2, panelY + 91, CookieUi.MUTED);
         super.render(ctx, mouseX, mouseY, delta);
     }
 }
