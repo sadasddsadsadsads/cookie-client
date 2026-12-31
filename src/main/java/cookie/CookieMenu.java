@@ -7,7 +7,7 @@ import net.minecraft.text.Text;
 public class CookieMenu extends Screen {
     private static final String[] TITLES = {"Base Finding", "Camera", "HUD", "Cookie"};
     private static final String[][] MODULES = {
-        {"Player ESP", "Sus Chunk", "Prime Sus Chunk", "Redstone Chunk"},
+        {"Player ESP", "Sus Chunk", "Prime Sus Chunk", "Redstone Chunk", "Block ESP"},
         {"Free Look", "Freecam", "Fullbright", "Auto Sprint"},
         {"SMP HUD", "Coordinates", "FPS Counter", "Armor Status", "Keystrokes"},
         {}

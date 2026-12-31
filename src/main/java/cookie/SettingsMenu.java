@@ -25,7 +25,13 @@ public class SettingsMenu extends Screen {
         List<Option> o = new ArrayList<>();
         Option range = new Option(() -> "Scan range: " + Config.radius + " chunks",
                 () -> Config.radius = Config.next(Config.radius, new Integer[]{2, 4, 6, 8, 10}));
-        if (module.startsWith("Player ESP") || module.startsWith("Redstone")) o.add(range);
+        if (module.startsWith("Player ESP") || module.startsWith("Redstone") || module.startsWith("Block ESP"))
+            o.add(range);
+        if (module.equals("Block ESP"))
+            o.add(new Option(() -> "Configure block list", () -> {
+                MinecraftClient c = MinecraftClient.getInstance();
+                c.setScreen(new BlockEspMenu(c.currentScreen));
+            }));
         if (module.startsWith("Sus Chunk")) {
             o.add(range);
             o.add(new Option(() -> "Sus at: " + Config.susAt + " blocks", () -> Config.susAt = Config.next(Config.susAt, new Integer[]{3, 6, 10, 15})));

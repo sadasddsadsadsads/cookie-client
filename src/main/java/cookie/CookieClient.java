@@ -62,7 +62,11 @@ public class CookieClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(c -> {
             while (open.wasPressed()) c.setScreen(new CookieMenu());
             if (warningTicks > 0) warningTicks--;
-            if (!allowed(c)) { hits = List.of(); return; }
+            if (!allowed(c)) {
+                hits = List.of();
+                BlockEsp.clearMarkers();
+                return;
+            }
             if (CustomizeMenu.trail && c.player.age % 4 == 0)
                 c.world.addParticleClient(ParticleTypes.WAX_ON, c.player.getX(), c.player.getY() + 0.2, c.player.getZ(), 0, 0, 0);
             if (++ticks % 20 != 0) return;
@@ -114,6 +118,21 @@ public class CookieClient implements ClientModInitializer {
                         camera.pos.squaredDistanceTo(position), camera);
                 matrices.pop();
             }
+            if (BlockEsp.isEnabled()) {
+                for (BlockEsp.Marker marker : BlockEsp.markers()) {
+                    Vec3d position = new Vec3d(marker.pos().getX() + 0.5, marker.pos().getY() + 1.25,
+                            marker.pos().getZ() + 0.5);
+                    Vec3d relative = position.subtract(camera.pos);
+                    Text label = Text.literal(marker.blockId().getPath())
+                            .styled(style -> style.withColor(TextColor.fromRgb(0x55DDFF)));
+
+                    matrices.push();
+                    matrices.translate(relative.x, relative.y, relative.z);
+                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, true, 15728880,
+                            camera.pos.squaredDistanceTo(position), camera);
+                    matrices.pop();
+                }
+            }
         });
     }
 
@@ -132,6 +151,7 @@ public class CookieClient implements ClientModInitializer {
                 Entity e = world.getEntity(id);
                 if (e != null) e.setGlowing(esp); // pretend players
             }
+            BlockEsp.scan(world, center, Config.radius);
             List<Hit> found = new ArrayList<>();
             for (int x = -Config.radius; x <= Config.radius; x++)
                 for (int z = -Config.radius; z <= Config.radius; z++) {

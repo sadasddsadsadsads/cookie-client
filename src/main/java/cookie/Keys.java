@@ -15,6 +15,7 @@ public class Keys {
         MODULES.put("Sus Chunk", () -> CookieClient.sus ^= true);
         MODULES.put("Prime Sus Chunk", () -> CookieClient.prime ^= true);
         MODULES.put("Redstone Chunk", () -> CookieClient.redstone ^= true);
+        MODULES.put("Block ESP", BlockEsp::toggle);
         MODULES.put("Free Look", () -> Cam.toggle(false));
         MODULES.put("Freecam", () -> Cam.toggle(true));
         MODULES.put("Coordinates", () -> Extras.coords ^= true);
@@ -49,6 +50,7 @@ public class Keys {
             case "Sus Chunk" -> CookieClient.sus;
             case "Prime Sus Chunk" -> CookieClient.prime;
             case "Redstone Chunk" -> CookieClient.redstone;
+            case "Block ESP" -> BlockEsp.isEnabled();
             case "Free Look" -> Cam.freeLook;
             case "Freecam" -> Cam.freecam;
             case "Coordinates" -> Extras.coords;
