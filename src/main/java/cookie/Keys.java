@@ -39,6 +39,38 @@ public class Keys {
         MODULES.put("Clock", () -> Moves.clock ^= true);
         MODULES.put("Waypoints", () -> Moves.spots ^= true);
         MODULES.put("Save Spot", Moves::saveSpot);
+        MODULES.put("Server Sus", () -> BaseSignals.toggle(0));
+        MODULES.put("Server Storage", () -> BaseSignals.toggle(1));
+        MODULES.put("Server Redstone", () -> BaseSignals.toggle(2));
+        MODULES.put("Server Custom Blocks", () -> BaseSignals.toggle(3));
+        MODULES.put("Server Prime", () -> BaseSignals.toggle(4));
+        MODULES.put("Server Portals", () -> BaseSignals.toggle(5));
+        MODULES.put("Server Beds / Anchors", () -> BaseSignals.toggle(6));
+        MODULES.put("Server Beacons", () -> BaseSignals.toggle(7));
+        MODULES.put("Server Player Builds", () -> BaseSignals.toggle(8));
+        MODULES.put("Server Activity & Caves", BaseSignals::toggleActivityAndCaves);
+        MODULES.put("Server Markers", () -> Extras.serverMarkers ^= true);
+        MODULES.put("Dropped Item Labels", () -> Extras.droppedItems ^= true);
+        MODULES.put("Chunk Marker Shapes", () -> Extras.chunkShapes ^= true);
+        MODULES.put("Compass HUD", () -> Extras.compass ^= true);
+        MODULES.put("Armor & Effects", () -> {
+            boolean enabled = !(Extras.armor && Extras.effects);
+            Extras.armor = enabled;
+            Extras.effects = enabled;
+        });
+        MODULES.put("Attack Cooldown", () -> Extras.cooldown ^= true);
+        MODULES.put("Keystrokes + CPS", () -> {
+            boolean enabled = !(Extras.keys && Extras.cps);
+            Extras.keys = enabled;
+            Extras.cps = enabled;
+        });
+        MODULES.put("Sword Coach", () -> PvpCoach.toggle("Sword Coach"));
+        MODULES.put("Crystal Coach", () -> PvpCoach.toggle("Crystal Coach"));
+        MODULES.put("Axe Coach", () -> PvpCoach.toggle("Axe Coach"));
+        MODULES.put("Mace Coach", () -> PvpCoach.toggle("Mace Coach"));
+        MODULES.put("Bow Coach", () -> PvpCoach.toggle("Bow Coach"));
+        MODULES.put("Attack Timing", () -> PvpCoach.toggle("Attack Timing"));
+        MODULES.put("Combat Loadout", () -> PvpCoach.toggle("Combat Loadout"));
         BOUND.put("Zoom", GLFW.GLFW_KEY_C);
         BOUND.put("Free Look", GLFW.GLFW_KEY_V);
         BOUND.put("Freecam", GLFW.GLFW_KEY_G);
@@ -69,6 +101,18 @@ public class Keys {
             case "Always Day" -> Moves.day;
             case "Clock" -> Moves.clock;
             case "Waypoints" -> Moves.spots;
+            case "Server Sus", "Server Storage", "Server Redstone", "Server Custom Blocks", "Server Prime",
+                    "Server Portals", "Server Beds / Anchors", "Server Beacons", "Server Player Builds",
+                    "Server Activity & Caves" -> BaseSignals.isOn(name);
+            case "Server Markers" -> Extras.serverMarkers;
+            case "Dropped Item Labels" -> Extras.droppedItems;
+            case "Chunk Marker Shapes" -> Extras.chunkShapes;
+            case "Compass HUD" -> Extras.compass;
+            case "Armor & Effects" -> Extras.armor && Extras.effects;
+            case "Attack Cooldown" -> Extras.cooldown;
+            case "Keystrokes + CPS" -> Extras.keys && Extras.cps;
+            case "Sword Coach", "Crystal Coach", "Axe Coach", "Mace Coach", "Bow Coach",
+                    "Attack Timing", "Combat Loadout" -> PvpCoach.isOn(name);
             default -> false;
         };
     }

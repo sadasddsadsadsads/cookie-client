@@ -2,12 +2,17 @@ package cookie.server;
 
 import org.bukkit.Chunk;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -31,7 +36,7 @@ import java.util.logging.Level;
 public final class CookieScanPlugin extends JavaPlugin implements PluginMessageListener, Listener {
     private static final String TARGETS_CHANNEL = "cookieclient:targets";
     private static final String MARKERS_CHANNEL = "cookieclient:markers";
-    private static final int PROTOCOL_VERSION = 2;
+    private static final int PROTOCOL_VERSION = 3;
     private static final int MAX_TARGETS = 8;
     private static final int MAX_STRING_BYTES = 128;
     private static final Set<Material> REDSTONE = Set.of(
@@ -40,12 +45,16 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
 
     private final Set<UUID> connectedClients = new HashSet<>();
     private final Map<UUID, Set<Material>> customTargets = new HashMap<>();
+    private final Map<ChunkKey, ChunkActivity> blockActivity = new HashMap<>();
     private int scanRadius;
     private int scanInterval;
     private int scanDepth;
     private int markerLimit;
     private int susBlockEntityThreshold;
     private int primeBlockEntityThreshold;
+    private int placedBlockThreshold;
+    private int cavityBlockThreshold;
+    private long recentActivityWindowMillis;
 
     @Override
     public void onEnable() {
@@ -58,6 +67,12 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
                 Math.min(64, getConfig().getInt("sus-min-block-entities", 1)));
         primeBlockEntityThreshold = Math.max(susBlockEntityThreshold,
                 Math.min(128, getConfig().getInt("prime-min-block-entities", 20)));
+        placedBlockThreshold = Math.max(1, Math.min(4096,
+                getConfig().getInt("placed-block-density-threshold", 24)));
+        cavityBlockThreshold = Math.max(64, Math.min(8192,
+                getConfig().getInt("underground-cavity-block-threshold", 128)));
+        recentActivityWindowMillis = Math.max(60, Math.min(86400,
+                getConfig().getInt("recent-activity-window-seconds", 600))) * 1000L;
 
         getServer().getMessenger().registerIncomingPluginChannel(this, TARGETS_CHANNEL, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, MARKERS_CHANNEL);
@@ -103,12 +118,43 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
         customTargets.remove(playerId);
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockPlace(BlockPlaceEvent event) {
+        recordBlockActivity(event.getBlockPlaced(), true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        recordBlockActivity(event.getBlock(), false);
+    }
+
     private void scanPlayers() {
+        pruneBlockActivity(System.currentTimeMillis());
         for (Player player : getServer().getOnlinePlayers()) {
             if (!connectedClients.contains(player.getUniqueId())) continue;
             List<Marker> markers = scanPlayer(player);
             sendMarkers(player, markers);
         }
+    }
+
+    private void pruneBlockActivity(long now) {
+        blockActivity.entrySet().removeIf(entry ->
+                now - entry.getValue().lastChangeMillis > recentActivityWindowMillis);
+    }
+
+    private void recordBlockActivity(Block block, boolean placed) {
+        World world = block.getWorld();
+        int x = block.getX();
+        int y = block.getY();
+        int z = block.getZ();
+        if (!isUnderground(world, x, y, z)) return;
+
+        ChunkKey key = new ChunkKey(world.getUID(), block.getChunk().getX(), block.getChunk().getZ());
+        ChunkActivity activity = blockActivity.computeIfAbsent(key, ignored -> new ChunkActivity());
+        int delta = placed ? 1 : -1;
+        activity.netBlockChanges = Math.max(-placedBlockThreshold,
+                Math.min(placedBlockThreshold, activity.netBlockChanges + delta));
+        activity.lastChangeMillis = System.currentTimeMillis();
     }
 
     private List<Marker> scanPlayer(Player player) {
@@ -152,9 +198,14 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
         }
 
         boolean hasRedstone = false;
+        boolean hasPortal = false;
+        boolean hasBedOrAnchor = false;
+        boolean hasBeacon = false;
         Set<Material> foundTargets = new HashSet<>();
         List<Marker> chunkCustomMarkers = new ArrayList<>();
         int customMarkerCount = 0;
+        int undergroundAirBlocks = 0;
+        int columnsWithCavity = 0;
         if (!targets.isEmpty() || !REDSTONE.isEmpty()) {
             int minY = world.getMinHeight();
             int maxY = world.getMaxHeight();
@@ -165,20 +216,35 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
 
             scanBlocks:
             for (int x = 0; x < 16; x++)
-                for (int z = 0; z < 16; z++)
+                for (int z = 0; z < 16; z++) {
+                    int consecutiveAir = 0;
+                    int maxAirRun = 0;
                     for (int y = Math.max(minY, surface[x][z] - scanDepth);
                          y < Math.min(maxY, surface[x][z]); y++) {
                         Material material = chunk.getBlock(x, y, z).getType();
                         if (REDSTONE.contains(material)) hasRedstone = true;
+                        if (material.isAir()) {
+                            undergroundAirBlocks++;
+                            consecutiveAir++;
+                            maxAirRun = Math.max(maxAirRun, consecutiveAir);
+                        } else {
+                            consecutiveAir = 0;
+                        }
+                        if (material == Material.NETHER_PORTAL || material == Material.END_PORTAL
+                                || material == Material.END_GATEWAY) hasPortal = true;
+                        if (material == Material.RESPAWN_ANCHOR || Tag.BEDS.isTagged(material))
+                            hasBedOrAnchor = true;
+                        if (material == Material.BEACON) hasBeacon = true;
                         if (targets.contains(material) && foundTargets.add(material)
                                 && customMarkerCount < 32) {
                             chunkCustomMarkers.add(new Marker(MarkerType.CUSTOM, chunkX * 16 + x, y, chunkZ * 16 + z,
                                     0, material.getKey().toString()));
                             customMarkerCount++;
                         }
-                        if (hasRedstone && foundTargets.containsAll(targets)) break scanBlocks;
                         if (markers.size() + chunkCustomMarkers.size() >= markerLimit) break scanBlocks;
                     }
+                    if (maxAirRun >= 3) columnsWithCavity++;
+                }
         }
 
         int centerX = chunkX * 16 + 8;
@@ -197,6 +263,27 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
         }
         if (hasStorage && markers.size() < markerLimit)
             markers.add(new Marker(MarkerType.STORAGE, centerX, markerY, centerZ, 0, ""));
+        if (hasPortal && markers.size() < markerLimit)
+            markers.add(new Marker(MarkerType.PORTAL, centerX, markerY, centerZ, 0, ""));
+        if (hasBedOrAnchor && markers.size() < markerLimit)
+            markers.add(new Marker(MarkerType.BED_ANCHOR, centerX, markerY, centerZ, 0, ""));
+        if (hasBeacon && markers.size() < markerLimit)
+            markers.add(new Marker(MarkerType.BEACON, centerX, markerY, centerZ, 0, ""));
+
+        ChunkActivity activity = blockActivity.get(new ChunkKey(world.getUID(), chunkX, chunkZ));
+        int netPlacedBlocks = activity == null ? 0 : Math.max(0, activity.netBlockChanges);
+        long now = System.currentTimeMillis();
+        if (netPlacedBlocks >= placedBlockThreshold && markers.size() < markerLimit)
+            markers.add(new Marker(MarkerType.PLAYER_BUILD, centerX, markerY, centerZ,
+                    Math.min(100, netPlacedBlocks), ""));
+        if (activity != null && now - activity.lastChangeMillis <= recentActivityWindowMillis
+                && markers.size() < markerLimit)
+            markers.add(new Marker(MarkerType.RECENT_ACTIVITY, centerX, markerY, centerZ, 0, ""));
+        if (undergroundAirBlocks >= cavityBlockThreshold && columnsWithCavity >= 12
+                && markers.size() < markerLimit)
+            markers.add(new Marker(MarkerType.CAVITY, centerX, markerY, centerZ,
+                    Math.min(100, undergroundAirBlocks / 8), ""));
+
         for (Marker marker : chunkCustomMarkers) {
             if (markers.size() >= markerLimit) break;
             markers.add(marker);
@@ -266,7 +353,8 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
     }
 
     private enum MarkerType {
-        SUS(0), STORAGE(1), REDSTONE(2), CUSTOM(3), PRIME(4);
+        SUS(0), STORAGE(1), REDSTONE(2), CUSTOM(3), PRIME(4), PORTAL(5),
+        BED_ANCHOR(6), BEACON(7), PLAYER_BUILD(8), RECENT_ACTIVITY(9), CAVITY(10);
 
         private final int id;
 
@@ -276,4 +364,10 @@ public final class CookieScanPlugin extends JavaPlugin implements PluginMessageL
     }
 
     private record Marker(MarkerType type, int x, int y, int z, int score, String blockId) {}
+    private record ChunkKey(UUID worldId, int x, int z) {}
+
+    private static final class ChunkActivity {
+        private int netBlockChanges;
+        private long lastChangeMillis;
+    }
 }

@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
@@ -14,10 +15,12 @@ import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.state.CameraRenderState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.text.Text;
@@ -49,6 +52,10 @@ public class CookieClient implements ClientModInitializer {
                         helper.register(new CookieHats((net.minecraft.client.render.entity.feature.FeatureRendererContext) player));
                 });
         ServerMarkerBridge.initialize();
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            Extras.recordAttack();
+            return ActionResult.PASS;
+        });
 
         KeyBinding open = KeyBindingHelper.registerKeyBinding(new KeyBinding("Cookie Menu",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
@@ -114,7 +121,7 @@ public class CookieClient implements ClientModInitializer {
         WorldRenderEvents.BEFORE_ENTITIES.register(context -> {
             MinecraftClient c = MinecraftClient.getInstance();
             boolean localWorld = allowed(c);
-            if (!localWorld && !ServerMarkerBridge.isConnected()) return;
+            if (!localWorld && !ServerMarkerBridge.isConnected() && !Extras.droppedItems) return;
 
             CameraRenderState camera = context.worldState().cameraRenderState;
             if (!camera.initialized) return;
@@ -135,11 +142,12 @@ public class CookieClient implements ClientModInitializer {
                     matrices.pop();
 
                     Vec3d markerCenter = new Vec3d(x + 0.5, y + 0.8, z + 0.5);
-                    switch (hit.type) {
-                        case "Sus" -> renderCookieMarker(context, camera, markerCenter);
-                        case "Prime Sus" -> renderSquareMarker(context, camera, markerCenter);
-                        case "Redstone" -> renderBlueChunkMarker(context, camera, markerCenter);
-                    }
+                    if (Extras.chunkShapes)
+                        switch (hit.type) {
+                            case "Sus" -> renderCookieMarker(context, camera, markerCenter);
+                            case "Prime Sus" -> renderSquareMarker(context, camera, markerCenter);
+                            case "Redstone" -> renderBlueChunkMarker(context, camera, markerCenter);
+                        }
                 }
                 if (BlockEsp.isEnabled()) {
                     for (BlockEsp.Marker marker : BlockEsp.markers()) {
@@ -156,6 +164,23 @@ public class CookieClient implements ClientModInitializer {
                         matrices.pop();
                     }
                 }
+                if (Moves.spots) {
+                    String dimension = c.world.getRegistryKey().getValue().toString();
+                    for (Moves.Waypoint waypoint : Moves.WAYPOINTS) {
+                        if (!waypoint.dimension().equals(dimension)) continue;
+                        Vec3d position = new Vec3d(waypoint.x() + 0.5, waypoint.y() + 2.0,
+                                waypoint.z() + 0.5);
+                        Vec3d relative = position.subtract(camera.pos);
+                        Text label = Text.literal(waypoint.name() + " [" + waypoint.x() + ", "
+                                + waypoint.y() + ", " + waypoint.z() + "]")
+                                .styled(style -> style.withColor(TextColor.fromRgb(0xFFFFD27F)));
+                        matrices.push();
+                        matrices.translate(relative.x, relative.y, relative.z);
+                        context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, true,
+                                15728880, camera.pos.squaredDistanceTo(position), camera);
+                        matrices.pop();
+                    }
+                }
             } else {
                 for (ServerMarkerBridge.RemoteMarker marker : ServerMarkerBridge.markers()) {
                     Vec3d position = new Vec3d(marker.x() + 0.5, marker.y() + 1.25, marker.z() + 0.5);
@@ -168,13 +193,10 @@ public class CookieClient implements ClientModInitializer {
                     matrices.pop();
 
                     Vec3d markerCenter = new Vec3d(marker.x() + 0.5, marker.y(), marker.z() + 0.5);
-                    switch (marker.type()) {
-                        case 0 -> renderCookieMarker(context, camera, markerCenter);
-                        case 2 -> renderBlueChunkMarker(context, camera, markerCenter);
-                        case 4 -> renderSquareMarker(context, camera, markerCenter);
-                    }
+                    if (Extras.chunkShapes) renderRemoteMarkerShape(context, camera, marker.type(), markerCenter);
                 }
             }
+            if (Extras.droppedItems) renderDroppedItems(context, camera, c);
         });
     }
 
@@ -225,6 +247,116 @@ public class CookieClient implements ClientModInitializer {
         matrices.scale(size, height, size);
         context.commandQueue().submitBlock(matrices, state, 15728880, OverlayTexture.DEFAULT_UV, 0);
         matrices.pop();
+    }
+
+    private static void renderRemoteMarkerShape(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, int type, Vec3d center) {
+        switch (type) {
+            case 0 -> renderCookieMarker(context, camera, center);
+            case 1 -> renderStorageMarker(context, camera, center);
+            case 2 -> renderBlueChunkMarker(context, camera, center);
+            case 4 -> renderSquareMarker(context, camera, center);
+            case 5 -> renderPortalMarker(context, camera, center);
+            case 6 -> renderBedAnchorMarker(context, camera, center);
+            case 7 -> renderBeaconMarker(context, camera, center);
+            case 8 -> renderBuildMarker(context, camera, center);
+            case 9 -> renderActivityMarker(context, camera, center);
+            case 10 -> renderCavityMarker(context, camera, center);
+        }
+    }
+
+    private static void renderStorageMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int x = -1; x <= 1; x++)
+            submitMarkerBlock(context, camera, center, x * 0.68, 0,
+                    0.58f, 0.42f, Blocks.GOLD_BLOCK.getDefaultState());
+    }
+
+    private static void renderPortalMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++) {
+                if (x == 0 && z == 0) continue;
+                submitMarkerBlock(context, camera, center, x * 0.72, z * 0.72,
+                        0.64f, 0.26f, Blocks.PURPLE_CONCRETE.getDefaultState());
+            }
+    }
+
+    private static void renderBedAnchorMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int i = -2; i <= 2; i++) {
+            submitMarkerBlock(context, camera, center, i * 0.66, 0,
+                    0.56f, 0.3f, Blocks.ORANGE_CONCRETE.getDefaultState());
+            if (i != 0)
+                submitMarkerBlock(context, camera, center, 0, i * 0.66,
+                        0.56f, 0.3f, Blocks.ORANGE_CONCRETE.getDefaultState());
+        }
+    }
+
+    private static void renderBeaconMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int y = 0; y < 4; y++)
+            submitMarkerBlock(context, camera, center.add(0, y * 0.45, 0), 0, 0,
+                    0.62f, 0.45f, Blocks.CYAN_CONCRETE.getDefaultState());
+    }
+
+    private static void renderBuildMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int i = -1; i <= 1; i++)
+            submitMarkerBlock(context, camera, center, i * 0.72, 0,
+                    0.62f, i == 0 ? 0.72f : 0.42f, Blocks.BROWN_CONCRETE.getDefaultState());
+    }
+
+    private static void renderActivityMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int i = -2; i <= 2; i++) {
+            submitMarkerBlock(context, camera, center, i * 0.55, 0,
+                    0.4f, 0.18f, Blocks.YELLOW_CONCRETE.getDefaultState());
+            if (i != 0)
+                submitMarkerBlock(context, camera, center, 0, i * 0.55,
+                        0.4f, 0.18f, Blocks.YELLOW_CONCRETE.getDefaultState());
+        }
+    }
+
+    private static void renderCavityMarker(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, Vec3d center) {
+        for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++) {
+                if (x == 0 && z == 0) continue;
+                submitMarkerBlock(context, camera, center, x * 0.72, z * 0.72,
+                        0.62f, 0.2f, Blocks.LIGHT_GRAY_CONCRETE.getDefaultState());
+            }
+    }
+
+    private static void renderDroppedItems(
+            net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context,
+            CameraRenderState camera, MinecraftClient client) {
+        int rendered = 0;
+        for (Entity entity : client.world.getEntities()) {
+            if (!(entity instanceof ItemEntity item) || !item.isAlive()) continue;
+            Vec3d position = new Vec3d(item.getX(), item.getY() + 0.5, item.getZ());
+            if (camera.pos.squaredDistanceTo(position) > 48 * 48) continue;
+            String name = item.getStack().getName().getString();
+            if (item.getStack().getCount() > 1) name += " x" + item.getStack().getCount();
+            Text label = Text.literal(name).styled(style ->
+                    style.withColor(TextColor.fromRgb(0xFFFFD27F)));
+            Vec3d relative = position.subtract(camera.pos);
+            var matrices = context.matrices();
+            matrices.push();
+            matrices.translate(relative.x, relative.y, relative.z);
+            context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, false,
+                    15728880, camera.pos.squaredDistanceTo(position), camera);
+            matrices.pop();
+            if (++rendered >= 40) break;
+        }
     }
 
     private void scan(MinecraftClient c) {
@@ -286,6 +418,12 @@ public class CookieClient implements ClientModInitializer {
             case 2 -> "Redstone";
             case 3 -> marker.blockId();
             case 4 -> "Prime " + marker.score() + "%";
+            case 5 -> "Portal";
+            case 6 -> "Bed / anchor";
+            case 7 -> "Beacon";
+            case 8 -> "Player-built blocks";
+            case 9 -> "Recent underground activity";
+            case 10 -> "Underground cavity";
             default -> "Marker";
         };
     }
@@ -297,6 +435,12 @@ public class CookieClient implements ClientModInitializer {
             case 2 -> "[Cookie Client] Underground redstone detected.";
             case 3 -> "[Cookie Client] " + marker.blockId() + " detected underground.";
             case 4 -> "[Cookie Client] Prime chunk detected! Score " + marker.score() + "% (server).";
+            case 5 -> "[Cookie Client] Underground portal detected.";
+            case 6 -> "[Cookie Client] Underground bed or respawn anchor detected.";
+            case 7 -> "[Cookie Client] Underground beacon detected.";
+            case 8 -> "[Cookie Client] Player-built block cluster detected.";
+            case 9 -> "[Cookie Client] Recent underground block activity.";
+            case 10 -> "[Cookie Client] Possible underground room or tunnel (heuristic).";
             default -> "[Cookie Client] Underground marker.";
         };
         return Text.literal(message).styled(style ->
@@ -309,6 +453,12 @@ public class CookieClient implements ClientModInitializer {
             case 2 -> 0xFF55AAFF;
             case 3 -> 0xFF55DDFF;
             case 4 -> 0xFF55FF55;
+            case 5 -> 0xFFCA73FF;
+            case 6 -> 0xFFFF9A55;
+            case 7 -> 0xFF6DEBFF;
+            case 8 -> 0xFFC98E55;
+            case 9 -> 0xFFFFD27F;
+            case 10 -> 0xFFAAAAAA;
             default -> 0xFFFF5555;
         };
     }

@@ -8,6 +8,8 @@ import net.minecraft.world.GameMode;
 public class Moves {
     public static boolean fly, boat, noclip, speed, zoom, step, day, clock, spots;
     public static final java.util.List<String> SAVED = new java.util.ArrayList<>();
+    public static final java.util.List<Waypoint> WAYPOINTS = new java.util.ArrayList<>();
+    public record Waypoint(String name, String dimension, int x, int y, int z) {}
     private static int oldFov;
     private static boolean stepping;
     private static boolean flying, clipping, speeding;
@@ -19,6 +21,7 @@ public class Moves {
             fly = boat = noclip = speed = flying = clipping = speeding = false;
             zoom = step = day = stepping = false;
             SAVED.clear();
+            WAYPOINTS.clear();
             zoomTick(c);
             return;
         }
@@ -71,8 +74,13 @@ public class Moves {
     }
 
     public static void saveSpot() {
-        var p = MinecraftClient.getInstance().player;
+        var client = MinecraftClient.getInstance();
+        if (!CookieClient.allowed(client)) return;
+        var p = client.player;
+        String name = "Spot " + (SAVED.size() + 1);
         SAVED.add("Spot " + (SAVED.size() + 1) + ": " + p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ());
+        WAYPOINTS.add(new Waypoint(name, client.world.getRegistryKey().getValue().toString(),
+                p.getBlockX(), p.getBlockY(), p.getBlockZ()));
         spots = true;
     }
 }

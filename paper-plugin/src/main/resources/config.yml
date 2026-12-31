@@ -4,3 +4,6 @@ scan-depth-below-surface: 128
 max-markers-per-player: 64
 sus-min-block-entities: 1
 prime-min-block-entities: 20
+placed-block-density-threshold: 24
+underground-cavity-block-threshold: 128
+recent-activity-window-seconds: 600

@@ -7,10 +7,12 @@ import net.minecraft.text.Text;
 import java.util.List;
 
 public class CookieMenu extends Screen {
-    private static final String[] CATEGORIES = {"Base finding", "Camera", "HUD", "Extras"};
-    private static final String[] NAV_LABELS = {"Find", "Camera", "HUD", "Extras"};
+    private static final String[] CATEGORIES = {"Base finding", "Visuals", "PvP Coach", "Camera", "HUD", "Extras"};
+    private static final String[] NAV_LABELS = {"Find", "Visuals", "PvP", "Camera", "HUD", "Extras"};
     private static final String[] CATEGORY_HINTS = {
-            "Explore chunks and find points of interest.",
+            "Filter local and server-authorized underground signals.",
+            "Tune your markers, labels, and HUD visuals.",
+            "Practice and coaching readouts only; no automated combat.",
             "Tune movement and control how you look around.",
             "Choose the information shown on your screen.",
             "Personalize your cookie and open extra tools."
@@ -95,19 +97,48 @@ public class CookieMenu extends Screen {
     private List<Entry> entriesFor(int index) {
         return switch (index) {
             case 0 -> List.of(
-                    module("Player ESP", "Highlights players around you."),
                     module("Sus Chunk", "Flags chunks with underground block entities."),
                     module("Prime Sus Chunk", "Uses a higher threshold for chunk markers."),
                     module("Redstone Chunk", "Finds redstone components in scanned chunks."),
-                    module("Block ESP", "Mark chosen blocks; right-click for settings.")
+                    module("Server Sus", "Show server-authorized Sus chunk markers."),
+                    module("Server Prime", "Show high-signal server chunk markers."),
+                    module("Server Redstone", "Show server redstone detections."),
+                    module("Server Storage", "Show underground container detections."),
+                    module("Server Custom Blocks", "Show your selected server block targets."),
+                    module("Server Portals", "Show underground portal detections."),
+                    module("Server Beds / Anchors", "Show beds and respawn anchors."),
+                    module("Server Beacons", "Show underground beacons."),
+                    module("Server Player Builds", "Show underground build-density estimates."),
+                    module("Server Activity & Caves", "Show recent edits and cavity heuristics.")
             );
             case 1 -> List.of(
+                    module("Player ESP", "Highlights local-world practice entities."),
+                    module("Server Markers", "Show or hide server-provided markers."),
+                    module("Dropped Item Labels", "Label nearby dropped items you can see."),
+                    module("Block ESP", "Mark chosen blocks; right-click for settings."),
+                    module("Chunk Marker Shapes", "Show or hide colored world marker shapes."),
+                    module("Waypoints", "Pin saved local-world locations."),
+                    module("Compass HUD", "Show your facing direction."),
+                    module("Armor & Effects", "Show armor durability and active effects."),
+                    module("Attack Cooldown", "Display your current attack cooldown."),
+                    module("Keystrokes + CPS", "Show movement keys and recent attack rate.")
+            );
+            case 2 -> List.of(
+                    module("Sword Coach", "Show sword-hand and timing information."),
+                    module("Crystal Coach", "Count crystals and obsidian; never places them."),
+                    module("Axe Coach", "Show your main-hand and offhand setup."),
+                    module("Mace Coach", "Show fall distance for practice timing."),
+                    module("Bow Coach", "Show bow draw state and held item."),
+                    module("Attack Timing", "Show attack cooldown percentage."),
+                    module("Combat Loadout", "Summarize armor and active effects.")
+            );
+            case 3 -> List.of(
                     module("Free Look", "Look around without turning your movement."),
                     module("Freecam", "Move the camera independently."),
                     module("Fullbright", "Make dark areas easier to see."),
                     module("Auto Sprint", "Keep sprint active while moving.")
             );
-            case 2 -> List.of(
+            case 4 -> List.of(
                     module("SMP HUD", "Show the configured server-style HUD."),
                     module("Coordinates", "Display your current coordinates."),
                     module("FPS Counter", "Show your current frame rate."),
