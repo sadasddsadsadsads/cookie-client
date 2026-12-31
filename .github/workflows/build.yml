@@ -42,3 +42,10 @@ jobs:
           name: cookie-client
           path: dist/*.jar
           if-no-files-found: error
+
+      - name: Upload Paper plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: cookieclient-paper
+          path: paper-plugin/build/libs/cookieclient-paper-*.jar
+          if-no-files-found: error

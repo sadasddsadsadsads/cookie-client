@@ -31,6 +31,9 @@ public class BlockEspMenu extends Screen {
                 .dimensions(center - 140, height / 2 - 38, 135, 20).build());
         addDrawableChild(CookieButton.builder(Text.literal("Remove block"), button -> removeBlock())
                 .dimensions(center + 5, height / 2 - 38, 135, 20).build());
+        addDrawableChild(CookieButton.builder(Text.literal("Browse all blocks"), button ->
+                        client.setScreen(new BlockCatalogMenu(this)))
+                .dimensions(center - 90, height / 2 - 11, 180, 20).build());
         addDrawableChild(CookieButton.builder(Text.literal("Back"), button -> client.setScreen(back))
                 .dimensions(center - 70, height - 35, 140, 20).build());
     }
@@ -41,9 +44,9 @@ public class BlockEspMenu extends Screen {
                 width / 2, height / 2 - 95, 0xFFFFE9C4);
         context.drawCenteredTextWithShadow(textRenderer, "Targets are marked through walls in local single-player only.",
                 width / 2, height / 2 - 82, 0xFF9BE07A);
-        context.drawCenteredTextWithShadow(textRenderer, status, width / 2, height / 2 - 10, 0xFFFFD27F);
+        context.drawCenteredTextWithShadow(textRenderer, status, width / 2, height / 2 + 12, 0xFFFFD27F);
 
-        int y = height / 2 + 18;
+        int y = height / 2 + 36;
         var targets = BlockEsp.targets().stream().sorted(Comparator.comparing(Identifier::toString)).toList();
         if (targets.isEmpty()) {
             context.drawCenteredTextWithShadow(textRenderer, "No block targets added.",
@@ -62,7 +65,7 @@ public class BlockEspMenu extends Screen {
     private void addBlock() {
         String input = blockId.getText().trim();
         Identifier id = Identifier.tryParse(input, "minecraft");
-        if (id == null || !Registries.BLOCK.containsId(id)) {
+        if (id == null || !Registries.BLOCK.containsId(id) || Registries.BLOCK.get(id).getDefaultState().isAir()) {
             status = "Invalid block ID.";
         } else if (BlockEsp.addTarget(id)) {
             status = "Added " + id + ".";

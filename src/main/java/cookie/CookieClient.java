@@ -48,6 +48,7 @@ public class CookieClient implements ClientModInitializer {
                     if (renderer instanceof net.minecraft.client.render.entity.PlayerEntityRenderer player)
                         helper.register(new CookieHats((net.minecraft.client.render.entity.feature.FeatureRendererContext) player));
                 });
+        ServerMarkerBridge.initialize();
 
         KeyBinding open = KeyBindingHelper.registerKeyBinding(new KeyBinding("Cookie Menu",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
@@ -61,6 +62,7 @@ public class CookieClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(c -> {
+            ServerMarkerBridge.tick(c);
             while (open.wasPressed()) c.setScreen(new CookieMenu());
             if (warningTicks > 0) warningTicks--;
             if (!allowed(c)) {
@@ -81,16 +83,26 @@ public class CookieClient implements ClientModInitializer {
 
         HudElementRegistry.addLast(Identifier.of("cookieclient", "hud"), (ctx, tick) -> {
             MinecraftClient c = MinecraftClient.getInstance();
-            if (!allowed(c)) return;
+            boolean localWorld = allowed(c);
+            if (!localWorld && !ServerMarkerBridge.isConnected()) return;
             var font = c.textRenderer;
-            ctx.drawTextWithShadow(font, "Anti-cheat: OFF (your own world)", 6, ctx.getScaledWindowHeight() - 12, 0xFF9BE07A);
+            String status = localWorld ? "Local world scan" : "Cookie server markers connected";
+            ctx.drawTextWithShadow(font, status, 6, ctx.getScaledWindowHeight() - 12, 0xFF9BE07A);
             Extras.draw(ctx);
             int row = 6;
-            for (Hit h : hits.stream().limit(8).toList()) {
-                String score = h.type.equals("Redstone") ? "" : " " + h.score + "%";
-                ctx.drawTextWithShadow(font, h.type + score + " @ " + (h.pos.getStartX() + 8)
-                        + ", " + (h.pos.getStartZ() + 8), 6, row, markerColor(h.type));
-                row += 10;
+            if (localWorld) {
+                for (Hit h : hits.stream().limit(8).toList()) {
+                    String score = h.type.equals("Redstone") ? "" : " " + h.score + "%";
+                    ctx.drawTextWithShadow(font, h.type + score + " @ " + (h.pos.getStartX() + 8)
+                            + ", " + (h.pos.getStartZ() + 8), 6, row, markerColor(h.type));
+                    row += 10;
+                }
+            } else {
+                for (ServerMarkerBridge.RemoteMarker marker : ServerMarkerBridge.markers().stream().limit(8).toList()) {
+                    ctx.drawTextWithShadow(font, remoteMarkerName(marker) + " @ " + marker.x() + ", " + marker.z(),
+                            6, row, remoteMarkerColor(marker.type()));
+                    row += 10;
+                }
             }
             if (warningTicks > 0)
                 ctx.drawCenteredTextWithShadow(font, "[Cookie Guard] Suspicious crumbs detected! (pretend)",
@@ -99,43 +111,58 @@ public class CookieClient implements ClientModInitializer {
 
         WorldRenderEvents.BEFORE_ENTITIES.register(context -> {
             MinecraftClient c = MinecraftClient.getInstance();
-            if (!allowed(c)) return;
+            boolean localWorld = allowed(c);
+            if (!localWorld && !ServerMarkerBridge.isConnected()) return;
 
             CameraRenderState camera = context.worldState().cameraRenderState;
             if (!camera.initialized) return;
 
             var matrices = context.matrices();
-            for (Hit hit : hits.stream().limit(8).toList()) {
-                int x = hit.pos.getStartX() + 8;
-                int z = hit.pos.getStartZ() + 8;
-                int y = c.world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
-                Vec3d position = new Vec3d(x + 0.5, y + (hit.type.equals("Sus") ? 2.2 : 1.5), z + 0.5);
-                Vec3d relative = position.subtract(camera.pos);
-                Text label = markerLabel(hit);
-
-                matrices.push();
-                matrices.translate(relative.x, relative.y, relative.z);
-                context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, false, 15728880,
-                        camera.pos.squaredDistanceTo(position), camera);
-                matrices.pop();
-
-                if (hit.type.equals("Sus"))
-                    renderCookieMarker(context, camera,
-                            new Vec3d(x + 0.5, y + 0.8, z + 0.5));
-            }
-            if (BlockEsp.isEnabled()) {
-                for (BlockEsp.Marker marker : BlockEsp.markers()) {
-                    Vec3d position = new Vec3d(marker.pos().getX() + 0.5, marker.pos().getY() + 1.25,
-                            marker.pos().getZ() + 0.5);
+            if (localWorld) {
+                for (Hit hit : hits.stream().limit(8).toList()) {
+                    int x = hit.pos.getStartX() + 8;
+                    int z = hit.pos.getStartZ() + 8;
+                    int y = c.world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+                    Vec3d position = new Vec3d(x + 0.5, y + (hit.type.equals("Sus") ? 2.2 : 1.5), z + 0.5);
                     Vec3d relative = position.subtract(camera.pos);
-                    Text label = Text.literal(marker.blockId().getPath())
-                            .styled(style -> style.withColor(TextColor.fromRgb(0x55DDFF)));
-
+                    Text label = markerLabel(hit);
                     matrices.push();
                     matrices.translate(relative.x, relative.y, relative.z);
-                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, true, 15728880,
+                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, false, 15728880,
                             camera.pos.squaredDistanceTo(position), camera);
                     matrices.pop();
+
+                    if (hit.type.equals("Sus"))
+                        renderCookieMarker(context, camera, new Vec3d(x + 0.5, y + 0.8, z + 0.5));
+                }
+                if (BlockEsp.isEnabled()) {
+                    for (BlockEsp.Marker marker : BlockEsp.markers()) {
+                        Vec3d position = new Vec3d(marker.pos().getX() + 0.5, marker.pos().getY() + 1.25,
+                                marker.pos().getZ() + 0.5);
+                        Vec3d relative = position.subtract(camera.pos);
+                        Text label = Text.literal(marker.blockId().getPath())
+                                .styled(style -> style.withColor(TextColor.fromRgb(0x55DDFF)));
+
+                        matrices.push();
+                        matrices.translate(relative.x, relative.y, relative.z);
+                        context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, true, 15728880,
+                                camera.pos.squaredDistanceTo(position), camera);
+                        matrices.pop();
+                    }
+                }
+            } else {
+                for (ServerMarkerBridge.RemoteMarker marker : ServerMarkerBridge.markers()) {
+                    Vec3d position = new Vec3d(marker.x() + 0.5, marker.y() + 1.25, marker.z() + 0.5);
+                    Vec3d relative = position.subtract(camera.pos);
+                    Text label = remoteMarkerLabel(marker);
+                    matrices.push();
+                    matrices.translate(relative.x, relative.y, relative.z);
+                    context.commandQueue().submitLabel(matrices, Vec3d.ZERO, 0, label, marker.type() == 3,
+                            15728880, camera.pos.squaredDistanceTo(position), camera);
+                    matrices.pop();
+
+                    if (marker.type() == 0)
+                        renderCookieMarker(context, camera, new Vec3d(marker.x() + 0.5, marker.y(), marker.z() + 0.5));
                 }
             }
         });
@@ -213,6 +240,37 @@ public class CookieClient implements ClientModInitializer {
         };
         return Text.literal(message).styled(style ->
                 style.withColor(TextColor.fromRgb(markerColor(hit.type) & 0xFFFFFF)));
+    }
+
+    private static String remoteMarkerName(ServerMarkerBridge.RemoteMarker marker) {
+        return switch (marker.type()) {
+            case 0 -> "Sus " + marker.score() + "%";
+            case 1 -> "Storage";
+            case 2 -> "Redstone";
+            case 3 -> marker.blockId();
+            default -> "Marker";
+        };
+    }
+
+    private static Text remoteMarkerLabel(ServerMarkerBridge.RemoteMarker marker) {
+        String message = switch (marker.type()) {
+            case 0 -> "[Cookie Client] :cookie: Sus chunk detected! Score " + marker.score() + "% (server).";
+            case 1 -> "[Cookie Client] Underground storage detected.";
+            case 2 -> "[Cookie Client] Underground redstone detected.";
+            case 3 -> "[Cookie Client] " + marker.blockId() + " detected underground.";
+            default -> "[Cookie Client] Underground marker.";
+        };
+        return Text.literal(message).styled(style ->
+                style.withColor(TextColor.fromRgb(remoteMarkerColor(marker.type()) & 0xFFFFFF)));
+    }
+
+    private static int remoteMarkerColor(int type) {
+        return switch (type) {
+            case 1 -> 0xFFFFD27F;
+            case 2 -> 0xFF55AAFF;
+            case 3 -> 0xFF55DDFF;
+            default -> 0xFFFF5555;
+        };
     }
 
     private static boolean hasRedstone(WorldChunk chunk) {

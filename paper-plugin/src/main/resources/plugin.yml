@@ -1,0 +1,5 @@
+name: CookieClientBridge
+version: 1.0.0
+main: cookie.server.CookieScanPlugin
+api-version: '1.21.11'
+description: Sends nearby underground markers to Cookie Client users.

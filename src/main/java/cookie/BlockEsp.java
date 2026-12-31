@@ -49,10 +49,13 @@ public final class BlockEsp {
     }
 
     public static boolean addTarget(Identifier id) {
+        if (!Registries.BLOCK.containsId(id) || Registries.BLOCK.get(id).getDefaultState().isAir()) return false;
         if (targetIds.contains(id) || targetIds.size() >= MAX_TARGETS) return false;
         Set<Identifier> updated = new LinkedHashSet<>(targetIds);
         updated.add(id);
         targetIds = Set.copyOf(updated);
+        enabled = true;
+        ServerMarkerBridge.sendTargets();
         return true;
     }
 
@@ -61,6 +64,7 @@ public final class BlockEsp {
         Set<Identifier> updated = new LinkedHashSet<>(targetIds);
         updated.remove(id);
         targetIds = Set.copyOf(updated);
+        ServerMarkerBridge.sendTargets();
         return true;
     }
 
